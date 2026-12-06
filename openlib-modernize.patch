@@ -1,0 +1,2150 @@
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+new file mode 100644
+index 0000000..afc1217
+--- /dev/null
++++ b/.github/workflows/tests.yml
+@@ -0,0 +1,43 @@
++name: UI and API tests
++
++on:
++  push:
++    branches: [main]
++  pull_request:
++  workflow_dispatch:
++  # Weekly run against the live site, so changes on openlibrary.org get noticed.
++  schedule:
++    - cron: '17 6 * * 1'
++
++permissions:
++  contents: read
++
++jobs:
++  test:
++    runs-on: ubuntu-latest
++    timeout-minutes: 20
++
++    steps:
++      - uses: actions/checkout@v7
++
++      - uses: actions/setup-java@v6
++        with:
++          distribution: temurin
++          java-version: '21'
++
++      # Caches Gradle and validates the wrapper jar against Gradle's published checksums.
++      - uses: gradle/actions/setup-gradle@v6
++
++      # Google Chrome is preinstalled on GitHub's Ubuntu runners; Selenium Manager fetches the driver.
++      - name: Run tests
++        run: ./gradlew test -Dheadless=true
++
++      - name: Upload reports
++        if: always()
++        uses: actions/upload-artifact@v7
++        with:
++          name: test-reports
++          path: |
++            build/reports/cucumber/
++            build/reports/tests/test/
++          if-no-files-found: ignore
+diff --git a/.gitignore b/.gitignore
+index 493fe34..8761e6c 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,24 +1,21 @@
+-.gradle
+-**/build/
+-!src/**/build/
+-
+-# Ignore Gradle GUI config
+-gradle-app.setting
+-
+-# Avoid ignoring Gradle wrapper jar file (.jar files are usually ignored)
+-!gradle-wrapper.jar
+-
+-# Avoid ignore Gradle wrappper properties
+-!gradle-wrapper.properties
+-
+-# Cache of project
++# Gradle
++.gradle/
++build/
++!gradle/wrapper/gradle-wrapper.jar
+ .gradletasknamecache
++gradle-app.setting
+ 
+-# Eclipse Gradle plugin generated files
+-# Eclipse Core
++# IDEs
++.idea/
++*.iml
++.vscode/
+ .project
+-# JDT-specific (Eclipse Java Development Tools)
+ .classpath
++.settings/
++bin/
++
++# Kotlin daemon / misc
++.kotlin/
++target/
+ chromedriver
+-gradle
+-target
++.DS_Store
+diff --git a/README.md b/README.md
+index ddfc54c..9ee3f96 100644
+--- a/README.md
++++ b/README.md
+@@ -1,55 +1,80 @@
+ # OpenLibTestGradle
+ 
+-The automation BDD Framework for the testing of web applications and REST APi using Cucumber, and Selenium WebDriver
+-with TestNG and okhttp3.<br/>
+-the test will open https://openlibrary.org/ and set the language to english, then search for a book and get the author value
+-then connect the openlib backend api and call the author api for specific author and check the results matches to what was found on the UI.<br/>
+-This framework consists of:-
+-
+-- Cucumber Java- 7.6.0
+-- Cucumber TestNG – 7.6.0
+-- Java 11
+-- TestNG – 7.6.0
+-- Gradle – 7.5.1
+-- Selenium – 4.3.0
+-- Okhttp3 - 5.0
+-
+-## Pre Requisite:
+-
+-- Java 8 or above installed
+-- Eclipse or IntelliJ IDE installed
+-- Gradle Installed
+-- Environment variables JAVA_HOME and GRADLE_HOME are correctly configured
+-- ChromeDriver based on the chrome browser version download the project dir
+-its define in the TestBaseClass  
+-```
+-  System.setProperty("webdriver.chrome.driver", "chromedriver");
+-```
++[![UI and API tests](https://github.com/haithamcz/OpenLibTestGradle/actions/workflows/tests.yml/badge.svg)](https://github.com/haithamcz/OpenLibTestGradle/actions/workflows/tests.yml)
++
++A BDD test automation framework for web applications and REST APIs, using Cucumber and Selenium WebDriver
++on the JUnit Platform.
++
++The test opens [openlibrary.org](https://openlibrary.org/), sets the site language to English, searches for a
++book and reads the author of the edition first published in a given year. It then calls the Open Library
++search API for the same title and year, and checks that the author returned by the API matches what the
++website shows.
++
++## Tech stack
+ 
+-## Project Structure
++| Tool                         | Version |
++|------------------------------|---------|
++| Java                         | 21      |
++| Gradle (wrapper)             | 9.9.3   |
++| Selenium WebDriver           | 4.54.0  |
++| Cucumber JVM                 | 8.1.0   |
++| JUnit Platform (Suite)       | 6.1.3   |
++| cucumber-picocontainer (DI)  | 8.1.0   |
++| Java HTTP client + org.json  | JDK 21 / 20260814 |
+ 
+-in main/java the org.openlib package contains, page action, page locators and utils classes
++## Prerequisites
+ 
+-- OpenLibPageActions this action class contain all the methods needed by the step definitions
+-- OpenLibPageLocator this class hold page object for the web application
+-- HttpServiceHandler this class handles http calls to the api
+-- TestBaseClass this class initialize the web driver, initializing the web driver wait and chrome options, defining the
+-  timeouts, and creating a private constructor of the class, </br>
+-  it will declare the web driver, so whenever we create an object of this class, a new web browser is invoked.
+-  </br>
+-- org.openlib.com.BaseClass is class where I initialize the browser as well as close the browser at the end of the
+-  execution and some screenshot handling.
+-- org.openlib.com.CucumberRunnerTests TestRunner class to run the feature files
+-- org.openlib.com.OpenLibWebStepDefinitions is the step definitions for the feature file
++- JDK 17 or newer to run Gradle. If JDK 21 isn't installed, Gradle downloads it automatically (toolchains).
++- Google Chrome. Selenium Manager downloads a matching ChromeDriver, so no driver setup is needed.
++- IntelliJ IDEA (with the Cucumber for Java plugin) or Eclipse, if you want to run from an IDE.
+ 
+ ## Running tests
+ 
+-- either as cucumber java tests in the feature file (OpenLib.feature) in test/resources
+-- or in terminal go to project dir and type: ./gradlew cucumberCli
++From the project directory:
++
++```bash
++./gradlew test                                      # run all scenarios with a visible browser
++./gradlew test -Dheadless=true                      # run headless
++./gradlew test -Dcucumber.filter.tags=@MatchAPIResponse
++./gradlew test -Dcucumber.publish.enabled=true      # also publish the report to reports.cucumber.io
++```
++
++Tests run headless by default on CI (when the `CI` environment variable is `true`).
++
++You can also run the `RunCucumberTest` class, or the feature file `src/test/resources/features/OpenLib.feature`,
++directly from IntelliJ IDEA. Both use the settings in `src/test/resources/cucumber.properties`.
+ 
+ ## Reports
+ 
+-cucumber report link will be displayed in console at the end of execution with screenshot</br>
+-Example :- </br>
+-View your Cucumber Report at:                                            │
+-│ https://reports.cucumber.io/reports/d23b0722-f594-4656-8acc-77fe0f9975c9 
++- Cucumber HTML report, with a screenshot of the final page of each scenario: `build/reports/cucumber/cucumber.html`
++- Gradle test report: `build/reports/tests/test/index.html`
++
++On GitHub Actions both reports are uploaded as the `test-reports` artifact of each run.
++
++## Project structure
++
++`src/main/java/org/openlib`
++
++- `driver/DriverFactory` creates the Chrome session (headless switch, window size).
++- `locators/OpenLibPageLocators` holds the page locators, including the search box inside the search dialog's shadow DOM.
++- `actions/OpenLibPageActions` holds the user actions used by the step definitions, using explicit waits.
++- `api/OpenLibraryApiClient` calls the Open Library search API with the JDK's built-in HTTP client.
++
++`src/test/java/org/openlib/com`
++
++- `RunCucumberTest` is the JUnit Platform suite that runs the feature files.
++- `OpenLibWebStepDefinitions` holds the step definitions for the feature file.
++- `Hooks` starts the browser before each scenario, attaches a screenshot and closes the browser afterwards.
++- `TestContext` holds per-scenario state, shared between hooks and steps through constructor injection (PicoContainer).
++
++`src/test/resources`
++
++- `features/OpenLib.feature` is the scenario.
++- `cucumber.properties` sets glue, report plugins and publishing.
++- `junit-platform.properties` lets features run only through `RunCucumberTest`.
++
++## Notes
++
++- Open Library shows a human-verification page to automated browsers on individual book pages, so the test
++  reads the author from the search result card instead of opening the book page.
++- The tests run against the live site, so a weekly scheduled run on GitHub Actions catches changes to the site.
+diff --git a/build.gradle b/build.gradle
+index 5788958..5b5ff30 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -1,79 +1,59 @@
+-/*
+- * This file was generated by the Gradle 'init' task.
+- *
+- * This generated file contains a sample Java application project to get you started.
+- */
+-
+ plugins {
+-    // Apply the application plugin to add support for building a CLI application in Java.
+-    id 'application'
+-    id 'io.qameta.allure' version '2.11.0'
+-    id "org.jetbrains.kotlin.jvm" version "1.9.23"
+-
++    id 'java'
+ }
+ 
++group = 'org.openlib'
++version = '2.0.0'
+ 
+-repositories {
+-    // Use Maven Central for resolving dependencies.
+-    mavenCentral()
++java {
++    toolchain {
++        languageVersion = JavaLanguageVersion.of(21)
++    }
+ }
+ 
+-java {
+-    sourceCompatibility = 11
+-    targetCompatibility = 11
++repositories {
++    mavenCentral()
+ }
+ 
+ dependencies {
+-
+-    // Use TestNG framework, also requires calling test.useTestNG() below
+-    implementation 'io.cucumber:cucumber-testng:7.6.0'
+-    // https://mvnrepository.com/artifact/io.cucumber/cucumber-java
+-    implementation("io.cucumber:cucumber-java:7.16.1")
+-
+-
+-    implementation "org.jetbrains.kotlin:kotlin-gradle-plugin:1.3.20"
+-
+-    //TestNG
+-    implementation 'org.testng:testng:7.6.0'
+-
+-    //Others
+-    implementation 'com.google.guava:guava:31.0.1-jre'
+-    implementation 'org.seleniumhq.selenium:selenium-java:4.4.0'
+-    implementation 'io.github.bonigarcia:webdrivermanager:5.3.0'
+-    // https://mvnrepository.com/artifact/org.apache.httpcomponents/httpclient
+-    implementation("org.apache.httpcomponents:httpclient:4.5")
+-    // https://mvnrepository.com/artifact/com.squareup.okhttp3/okhttp
+-    implementation("com.squareup.okhttp3:okhttp:5.0.0-alpha.12")
+-
+-    implementation 'org.json:json:20171018'
+-
+-
++    // Browser automation (driver binaries are resolved by Selenium Manager, no WebDriverManager needed)
++    implementation 'org.seleniumhq.selenium:selenium-java:4.54.0'
++    // JSON parsing for the Open Library API (HTTP calls use the JDK's built-in java.net.http client)
++    implementation 'org.json:json:20260814'
++
++    // Cucumber on the JUnit Platform
++    testImplementation platform('io.cucumber:cucumber-bom:8.1.0')
++    testImplementation platform('org.junit:junit-bom:6.1.3')
++    testImplementation 'io.cucumber:cucumber-java'
++    testImplementation 'io.cucumber:cucumber-junit-platform-engine'
++    testImplementation 'io.cucumber:cucumber-picocontainer'
++    testImplementation 'org.junit.platform:junit-platform-suite'
++    testImplementation 'org.junit.jupiter:junit-jupiter-api'
++    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
++    // Cucumber 8's HTML report needs Jackson on the classpath
++    testRuntimeOnly 'tools.jackson.core:jackson-databind:3.3.0'
+ }
+ 
++// System properties that can be passed on the command line, e.g.
++//   ./gradlew test -Dheadless=true -Dcucumber.filter.tags=@MatchAPIResponse
++def forwardedProperties = ['headless', 'cucumber.filter.tags', 'cucumber.publish.enabled']
+ 
+-tasks.named('test') {
+-    // Use TestNG for unit tests.
+-    useTestNG()
+-}
++tasks.named('test', Test) {
++    useJUnitPlatform()
+ 
+-configurations {
+-    cucumberRuntime {
+-        extendsFrom testImplementation
++    forwardedProperties.each { name ->
++        def value = providers.systemProperty(name).orNull
++        if (value != null) {
++            systemProperty name, value
++        }
+     }
+-}
+ 
++    // These tests hit a live website, so never skip them as "up to date".
++    outputs.upToDateWhen { false }
+ 
+-task cucumberCli() {
+-    dependsOn assemble, testClasses
+-    doLast {
+-        javaexec {
+-            main = "io.cucumber.core.cli.Main"
+-            classpath = configurations.cucumberRuntime + sourceSets.main.output + sourceSets.test.output
+-            args = [
+-                    '--plugin', 'pretty',
+-                    '--plugin', 'html:target/cucumber-report.html',
+-                    '--glue', 'org.openlib.com',
+-                    'src/test/resources']
+-        }
++    testLogging {
++        events 'passed', 'skipped', 'failed'
++        exceptionFormat = 'full'
++        showStandardStreams = true
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/gradle/wrapper/gradle-wrapper.jar b/gradle/wrapper/gradle-wrapper.jar
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b33c55baabb587c669f562ae36f953de2481846
+GIT binary patch
+literal 43764
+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
+z8RF{n%ouSp0gNT|g-GkrG)9%0Dh<dNX1S!$*m&;|5ODL6QwAmZ!{!ahS37fkGg@+c
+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
+K0Q#OFKm8BJ5$)0d
+
+literal 0
+HcmV?d00001
+
+diff --git a/gradle/wrapper/gradle-wrapper.properties b/gradle/wrapper/gradle-wrapper.properties
+new file mode 100644
+index 0000000..7c52ec0
+--- /dev/null
++++ b/gradle/wrapper/gradle-wrapper.properties
+@@ -0,0 +1,8 @@
++distributionBase=GRADLE_USER_HOME
++distributionPath=wrapper/dists
++distributionSha256Sum=4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b
++distributionUrl=https\://services.gradle.org/distributions/gradle-9.9.3-bin.zip
++networkTimeout=10000
++validateDistributionUrl=true
++zipStoreBase=GRADLE_USER_HOME
++zipStorePath=wrapper/dists
+diff --git a/gradlew b/gradlew
+index a69d9cb..23d15a9 100755
+--- a/gradlew
++++ b/gradlew
+@@ -15,6 +15,8 @@
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
+ #
++# SPDX-License-Identifier: Apache-2.0
++#
+ 
+ ##############################################################################
+ #
+@@ -55,7 +57,7 @@
+ #       Darwin, MinGW, and NonStop.
+ #
+ #   (3) This script is generated from the Groovy template
+-#       https://github.com/gradle/gradle/blob/master/subprojects/plugins/src/main/resources/org/gradle/api/internal/plugins/unixStartScript.txt
++#       https://github.com/gradle/gradle/blob/HEAD/platforms/jvm/plugins-application/src/main/resources/org/gradle/api/internal/plugins/unixStartScript.txt
+ #       within the Gradle project.
+ #
+ #       You can find Gradle at https://github.com/gradle/gradle/.
+@@ -80,13 +82,11 @@ do
+     esac
+ done
+ 
+-APP_HOME=$( cd "${APP_HOME:-./}" && pwd -P ) || exit
+-
+-APP_NAME="Gradle"
++# This is normally unused
++# shellcheck disable=SC2034
+ APP_BASE_NAME=${0##*/}
+-
+-# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+-DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
++# Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
++APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
+ 
+ # Use the maximum available, or set MAX_FD != -1 to use that value.
+ MAX_FD=maximum
+@@ -114,7 +114,7 @@ case "$( uname )" in                #(
+   NONSTOP* )        nonstop=true ;;
+ esac
+ 
+-CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar
++CLASSPATH="\\\"\\\""
+ 
+ 
+ # Determine the Java command to use to start the JVM.
+@@ -133,22 +133,29 @@ location of your Java installation."
+     fi
+ else
+     JAVACMD=java
+-    which java >/dev/null 2>&1 || die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
++    if ! command -v java >/dev/null 2>&1
++    then
++        die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+ 
+ Please set the JAVA_HOME variable in your environment to match the
+ location of your Java installation."
++    fi
+ fi
+ 
+ # Increase the maximum file descriptors if we can.
+ if ! "$cygwin" && ! "$darwin" && ! "$nonstop" ; then
+     case $MAX_FD in #(
+       max*)
++        # In POSIX sh, ulimit -H is undefined. That's why the result is checked to see if it worked.
++        # shellcheck disable=SC2039,SC3045
+         MAX_FD=$( ulimit -H -n ) ||
+             warn "Could not query maximum file descriptor limit"
+     esac
+     case $MAX_FD in  #(
+       '' | soft) :;; #(
+       *)
++        # In POSIX sh, ulimit -n is undefined. That's why the result is checked to see if it worked.
++        # shellcheck disable=SC2039,SC3045
+         ulimit -n "$MAX_FD" ||
+             warn "Could not set maximum file descriptor limit to $MAX_FD"
+     esac
+@@ -193,16 +200,20 @@ if "$cygwin" || "$msys" ; then
+     done
+ fi
+ 
+-# Collect all arguments for the java command;
+-#   * $DEFAULT_JVM_OPTS, $JAVA_OPTS, and $GRADLE_OPTS can contain fragments of
+-#     shell script including quotes and variable substitutions, so put them in
+-#     double quotes to make sure that they get re-expanded; and
+-#   * put everything else in single quotes, so that it's not re-expanded.
++
++# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
++DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
++
++# Collect all arguments for the java command:
++#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and optsEnvironmentVar are not allowed to contain shell fragments,
++#     and any embedded shellness will be escaped.
++#   * For example: A user cannot expect ${Hostname} to be expanded, as it is an environment variable and will be
++#     treated as '${Hostname}' itself on the command line.
+ 
+ set -- \
+         "-Dorg.gradle.appname=$APP_BASE_NAME" \
+         -classpath "$CLASSPATH" \
+-        org.gradle.wrapper.GradleWrapperMain \
++        -jar "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" \
+         "$@"
+ 
+ # Stop when "xargs" is not available.
+diff --git a/gradlew.bat b/gradlew.bat
+index 53a6b23..5eed7ee 100644
+--- a/gradlew.bat
++++ b/gradlew.bat
+@@ -13,6 +13,8 @@
+ @rem See the License for the specific language governing permissions and
+ @rem limitations under the License.
+ @rem
++@rem SPDX-License-Identifier: Apache-2.0
++@rem
+ 
+ @if "%DEBUG%"=="" @echo off
+ @rem ##########################################################################
+@@ -26,6 +28,7 @@ if "%OS%"=="Windows_NT" setlocal
+ 
+ set DIRNAME=%~dp0
+ if "%DIRNAME%"=="" set DIRNAME=.
++@rem This is normally unused
+ set APP_BASE_NAME=%~n0
+ set APP_HOME=%DIRNAME%
+ 
+@@ -42,11 +45,11 @@ set JAVA_EXE=java.exe
+ %JAVA_EXE% -version >NUL 2>&1
+ if %ERRORLEVEL% equ 0 goto execute
+ 
+-echo.
+-echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+-echo.
+-echo Please set the JAVA_HOME variable in your environment to match the
+-echo location of your Java installation.
++echo. 1>&2
++echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
++echo. 1>&2
++echo Please set the JAVA_HOME variable in your environment to match the 1>&2
++echo location of your Java installation. 1>&2
+ 
+ goto fail
+ 
+@@ -56,22 +59,22 @@ set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+ 
+ if exist "%JAVA_EXE%" goto execute
+ 
+-echo.
+-echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME%
+-echo.
+-echo Please set the JAVA_HOME variable in your environment to match the
+-echo location of your Java installation.
++echo. 1>&2
++echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME% 1>&2
++echo. 1>&2
++echo Please set the JAVA_HOME variable in your environment to match the 1>&2
++echo location of your Java installation. 1>&2
+ 
+ goto fail
+ 
+ :execute
+ @rem Setup the command line
+ 
+-set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
++set CLASSPATH=
+ 
+ 
+ @rem Execute Gradle
+-"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %*
++"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" -jar "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" %*
+ 
+ :end
+ @rem End local scope for the variables with windows NT shell
+diff --git a/settings.gradle b/settings.gradle
+index 750d1ca..c126c42 100644
+--- a/settings.gradle
++++ b/settings.gradle
+@@ -1,2 +1,6 @@
+-rootProject.name = 'OpenLib-test'
++plugins {
++    // Lets Gradle download a matching JDK if the toolchain below isn't installed locally.
++    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
++}
+ 
++rootProject.name = 'OpenLib-test'
+diff --git a/src/main/java/org/openlib/actions/OpenLibPageActions.java b/src/main/java/org/openlib/actions/OpenLibPageActions.java
+index 1101148..e3fd5f7 100644
+--- a/src/main/java/org/openlib/actions/OpenLibPageActions.java
++++ b/src/main/java/org/openlib/actions/OpenLibPageActions.java
+@@ -1,66 +1,107 @@
+ package org.openlib.actions;
+ 
+-import org.openlib.locators.OpenLibPageLocators;
+-import org.openlib.utils.TestBaseClass;
+-import org.openqa.selenium.By;
++import org.openqa.selenium.Keys;
++import org.openqa.selenium.NoSuchElementException;
++import org.openqa.selenium.SearchContext;
++import org.openqa.selenium.WebDriver;
+ import org.openqa.selenium.WebElement;
+-import org.openqa.selenium.support.PageFactory;
+ import org.openqa.selenium.support.ui.ExpectedConditions;
+ import org.openqa.selenium.support.ui.WebDriverWait;
+-import org.testng.Assert;
+ 
+ import java.time.Duration;
++import java.util.Locale;
++import java.util.Map;
+ 
++import static org.openlib.locators.OpenLibPageLocators.PAGE_ROOT;
++import static org.openlib.locators.OpenLibPageLocators.RESULT_AUTHOR;
++import static org.openlib.locators.OpenLibPageLocators.SEARCH_INPUT;
++import static org.openlib.locators.OpenLibPageLocators.SEARCH_MODAL;
++import static org.openlib.locators.OpenLibPageLocators.SEARCH_RESULTS;
++import static org.openlib.locators.OpenLibPageLocators.SEARCH_TRIGGER;
++import static org.openlib.locators.OpenLibPageLocators.footerLanguageLink;
++import static org.openlib.locators.OpenLibPageLocators.resultFirstPublishedIn;
++
++/**
++ * User actions on openlibrary.org. Methods return what they read from the page;
++ * assertions live in the step definitions.
++ */
+ public class OpenLibPageActions {
+-    OpenLibPageLocators homePageLocators = null;
+ 
+-    private String publishedYearLink = "//*[@class='publishedYear' and  contains (text(),'".replace("'", "\'");
++    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+ 
+-    public OpenLibPageActions() {
++    private static final Map<String, String> LANGUAGE_CODES = Map.of(
++            "english", "en",
++            "spanish", "es");
+ 
+-        this.homePageLocators = new OpenLibPageLocators();
++    private final WebDriver driver;
++    private final WebDriverWait wait;
+ 
+-        PageFactory.initElements(TestBaseClass.getDriver(), homePageLocators);
++    public OpenLibPageActions(WebDriver driver) {
++        this.driver = driver;
++        this.wait = new WebDriverWait(driver, TIMEOUT);
+     }
+ 
++    public void open(String url) {
++        driver.get(url);
++    }
+ 
++    /**
++     * Switches the site language using the footer language links. The site reloads after the
++     * click, so we wait for the {@code <html lang>} attribute rather than reusing old elements.
++     */
+     public void setPageLanguage(String language) {
+-        switch (language) {
+-            case "Spanish":
+-                homePageLocators.homePageEsLang.click();
+-                break;
+-            default:
+-                homePageLocators.homePageEngLang.click();
++        String code = LANGUAGE_CODES.get(language.toLowerCase(Locale.ROOT));
++        if (code == null) {
++            throw new IllegalArgumentException("Unsupported language: " + language
++                    + ". Supported: " + LANGUAGE_CODES.keySet());
+         }
++        if (code.equals(currentPageLanguage())) {
++            return;
++        }
++        wait.until(ExpectedConditions.elementToBeClickable(footerLanguageLink(code))).click();
++        wait.until(ExpectedConditions.attributeToBe(PAGE_ROOT, "lang", code));
+     }
+ 
+-    public void searchBook(String book) {
+-        //click into text search box
+-        homePageLocators.homePageSearch.click();
+-        //enter text in search box and hit search button
+-        homePageLocators.homePageSearch.sendKeys(book);
+-        homePageLocators.homePageSubmitButton.click();
+-
+-        //validate we got results with the book title
+-        Assert.assertTrue(getSearchResult().contains(book));
++    public String currentPageLanguage() {
++        return driver.findElement(PAGE_ROOT).getDomAttribute("lang");
+     }
+ 
+-    public String getSearchResult() {
++    /**
++     * Opens the header search dialog, types the title into the input inside the dialog's
++     * shadow DOM and submits it, then waits for the results page.
++     */
++    public void searchBook(String title) {
++        wait.until(ExpectedConditions.elementToBeClickable(SEARCH_TRIGGER)).click();
++
++        WebElement modal = wait.until(ExpectedConditions.presenceOfElementLocated(SEARCH_MODAL));
++        WebElement input = wait.until(d -> {
++            try {
++                SearchContext shadowRoot = modal.getShadowRoot();
++                WebElement candidate = shadowRoot.findElement(SEARCH_INPUT);
++                return candidate.isDisplayed() ? candidate : null;
++            } catch (NoSuchElementException notRenderedYet) {
++                return null;
++            }
++        });
++        input.sendKeys(title, Keys.ENTER);
+ 
+-        return homePageLocators.homePageSearchResult.getText();
++        wait.until(ExpectedConditions.urlContains("/search"));
++        wait.until(ExpectedConditions.visibilityOfElementLocated(SEARCH_RESULTS));
+     }
+ 
+-    public void userChoosesBookPublishedInAndGetAuthorName(String publishedYear) {
+-        // locate book section by published year
+-        WebDriverWait webDriverWait = new WebDriverWait(TestBaseClass.getDriver(), Duration.ofMillis(5000));
+-        WebElement element = webDriverWait.until(ExpectedConditions.visibilityOfElementLocated(By.xpath(publishedYearLink + publishedYear + "' )]//following::a[1]")));
+-        //click on book section
+-        element.click();
+-        //get the author name and set global author name
+-        TestBaseClass.authorNameWeb = getAuthorName();
++    public String getSearchResult() {
++        return driver.findElement(SEARCH_RESULTS).getText();
+     }
+ 
+-    public String getAuthorName() {
+-        return homePageLocators.bookPageAuthor.getText().toLowerCase();
++    /**
++     * Finds the search result first published in the given year and returns its first author,
++     * as shown on the results page.
++     * <p>
++     * The author is read from the result card rather than by opening the book page, because
++     * Open Library shows a human-verification page to automated browsers on book pages.
++     */
++    public String getAuthorOfBookFirstPublishedIn(int year) {
++        WebElement result = wait.until(ExpectedConditions.visibilityOfElementLocated(resultFirstPublishedIn(year)));
++        return result.findElement(RESULT_AUTHOR).getText().trim();
+     }
+ }
+diff --git a/src/main/java/org/openlib/api/OpenLibraryApiClient.java b/src/main/java/org/openlib/api/OpenLibraryApiClient.java
+new file mode 100644
+index 0000000..bb80c35
+--- /dev/null
++++ b/src/main/java/org/openlib/api/OpenLibraryApiClient.java
+@@ -0,0 +1,73 @@
++package org.openlib.api;
++
++import org.json.JSONArray;
++import org.json.JSONObject;
++
++import java.io.IOException;
++import java.net.URI;
++import java.net.URLEncoder;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.time.Duration;
++import java.util.Optional;
++
++import static java.nio.charset.StandardCharsets.UTF_8;
++
++/**
++ * Minimal client for the Open Library search API (https://openlibrary.org/dev/docs/api/search),
++ * using the JDK's built-in HTTP client.
++ */
++public class OpenLibraryApiClient {
++
++    private static final String DEFAULT_BASE_URL = "https://openlibrary.org";
++    // Open Library asks API clients to identify themselves with a descriptive User-Agent.
++    private static final String USER_AGENT = "OpenLibTestGradle (https://github.com/haithamcz/OpenLibTestGradle)";
++
++    private final HttpClient httpClient = HttpClient.newBuilder()
++            .connectTimeout(Duration.ofSeconds(10))
++            .followRedirects(HttpClient.Redirect.NORMAL)
++            .build();
++    private final String baseUrl;
++
++    public OpenLibraryApiClient() {
++        this(DEFAULT_BASE_URL);
++    }
++
++    public OpenLibraryApiClient(String baseUrl) {
++        this.baseUrl = baseUrl;
++    }
++
++    /**
++     * Returns the first listed author of the work with the given title and first publication year.
++     */
++    public Optional<String> findFirstAuthor(String title, int firstPublishYear) throws IOException, InterruptedException {
++        String query = "title:\"" + title.replace("\"", "\\\"") + "\" AND first_publish_year:" + firstPublishYear;
++        URI uri = URI.create(baseUrl + "/search.json"
++                + "?q=" + URLEncoder.encode(query, UTF_8)
++                + "&fields=" + URLEncoder.encode("title,author_name,first_publish_year", UTF_8)
++                + "&limit=1");
++
++        HttpRequest request = HttpRequest.newBuilder(uri)
++                .header("User-Agent", USER_AGENT)
++                .header("Accept", "application/json")
++                .timeout(Duration.ofSeconds(30))
++                .GET()
++                .build();
++        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
++
++        if (response.statusCode() != 200) {
++            throw new IOException("Open Library search API returned HTTP " + response.statusCode() + " for " + uri);
++        }
++
++        JSONArray docs = new JSONObject(response.body()).optJSONArray("docs");
++        if (docs == null || docs.isEmpty()) {
++            return Optional.empty();
++        }
++        JSONArray authors = docs.getJSONObject(0).optJSONArray("author_name");
++        if (authors == null || authors.isEmpty()) {
++            return Optional.empty();
++        }
++        return Optional.of(authors.getString(0).trim());
++    }
++}
+diff --git a/src/main/java/org/openlib/driver/DriverFactory.java b/src/main/java/org/openlib/driver/DriverFactory.java
+new file mode 100644
+index 0000000..2aef508
+--- /dev/null
++++ b/src/main/java/org/openlib/driver/DriverFactory.java
+@@ -0,0 +1,35 @@
++package org.openlib.driver;
++
++import org.openqa.selenium.WebDriver;
++import org.openqa.selenium.chrome.ChromeDriver;
++import org.openqa.selenium.chrome.ChromeOptions;
++
++/**
++ * Creates browser sessions.
++ * <p>
++ * Selenium Manager (built into Selenium since 4.6) downloads a matching chromedriver automatically,
++ * so no driver binary or {@code webdriver.chrome.driver} property is needed.
++ * <p>
++ * Headless mode is on when {@code -Dheadless=true} is passed, or by default when the {@code CI}
++ * environment variable is {@code true} (as it is on GitHub Actions).
++ */
++public final class DriverFactory {
++
++    private DriverFactory() {
++    }
++
++    public static WebDriver createChromeDriver() {
++        ChromeOptions options = new ChromeOptions();
++        if (isHeadless()) {
++            options.addArguments("--headless");
++        }
++        options.addArguments("--window-size=1920,1080");
++        options.addArguments("--disable-dev-shm-usage");
++        return new ChromeDriver(options);
++    }
++
++    static boolean isHeadless() {
++        String defaultValue = String.valueOf("true".equalsIgnoreCase(System.getenv("CI")));
++        return Boolean.parseBoolean(System.getProperty("headless", defaultValue));
++    }
++}
+diff --git a/src/main/java/org/openlib/locators/OpenLibPageLocators.java b/src/main/java/org/openlib/locators/OpenLibPageLocators.java
+index 6aefc6b..9c198f9 100644
+--- a/src/main/java/org/openlib/locators/OpenLibPageLocators.java
++++ b/src/main/java/org/openlib/locators/OpenLibPageLocators.java
+@@ -1,26 +1,42 @@
+ package org.openlib.locators;
+ 
+-import org.openqa.selenium.WebElement;
+-import org.openqa.selenium.support.FindBy;
++import org.openqa.selenium.By;
+ 
+-public class OpenLibPageLocators {
++/**
++ * Locators for openlibrary.org, checked against the live site in December 2026.
++ * <p>
++ * Plain {@link By} locators are used together with explicit waits in the page actions,
++ * instead of PageFactory proxies and implicit waits.
++ */
++public final class OpenLibPageLocators {
+ 
++    private OpenLibPageLocators() {
++    }
+ 
+-    @FindBy(name = "q")
+-    public WebElement homePageSearch;
++    /** Header button that opens the search dialog. */
++    public static final By SEARCH_TRIGGER = By.cssSelector("button.search-bar-trigger");
+ 
+-    @FindBy(className = "search-bar-submit")
+-    public WebElement homePageSubmitButton;
++    /** Custom element hosting the search dialog; its input lives inside an open shadow root. */
++    public static final By SEARCH_MODAL = By.cssSelector("ol-search-modal");
+ 
+-    @FindBy(id = "searchResults")
+-    public WebElement homePageSearchResult;
++    /** Search input, looked up inside the search modal's shadow root (CSS only inside shadow roots). */
++    public static final By SEARCH_INPUT = By.cssSelector("input.search-input");
+ 
+-    @FindBy(xpath = "(//*[contains(text(), \"English (en)\")])[2]")
+-    public WebElement homePageEngLang;
++    public static final By SEARCH_RESULTS = By.id("searchResults");
+ 
+-    @FindBy(xpath = "(//*[contains(text(), \"Español (es)\")])[2]")
+-    public WebElement homePageEsLang;
++    public static final By PAGE_ROOT = By.tagName("html");
+ 
+-    @FindBy(xpath = "(//*[@itemprop='author'])[2]")
+-    public WebElement bookPageAuthor;
+-}
+\ No newline at end of file
++    /** Author links inside a single search result card. */
++    public static final By RESULT_AUTHOR = By.cssSelector(".bookauthor a");
++
++    /** Language links in the page footer (always rendered, unlike the header dropdown). */
++    public static By footerLanguageLink(String languageCode) {
++        return By.cssSelector("#footer-links a[data-lang-id='" + languageCode + "']");
++    }
++
++    /** Search result card whose "First published in" line matches the given year. */
++    public static By resultFirstPublishedIn(int year) {
++        return By.xpath("//li[contains(@class,'searchResultItem')]"
++                + "[.//span[normalize-space()='First published in " + year + "']]");
++    }
++}
+diff --git a/src/main/java/org/openlib/utils/HttpServiceHandler.java b/src/main/java/org/openlib/utils/HttpServiceHandler.java
+deleted file mode 100644
+index d924f69..0000000
+--- a/src/main/java/org/openlib/utils/HttpServiceHandler.java
++++ /dev/null
+@@ -1,30 +0,0 @@
+-package org.openlib.utils;
+-
+-import okhttp3.OkHttpClient;
+-import okhttp3.Request;
+-import okhttp3.Response;
+-import org.json.JSONArray;
+-import org.json.JSONObject;
+-import org.testng.Assert;
+-
+-import java.io.IOException;
+-
+-public class HttpServiceHandler {
+-    public void getAuthorByNameAndFilterByPublishYear(String author, String year) throws IOException {
+-        OkHttpClient client = new OkHttpClient.Builder().build();
+-        Request request = new Request
+-                .Builder()
+-                .url("https://openlibrary.org/search.json?author=" + author + "&first_publish_year=" + year)
+-                .get()
+-                .build();
+-        Response response = client.newCall(request).execute();
+-
+-        // check status code is 200
+-        Assert.assertEquals(response.code(), 200);
+-        // extract author data from response
+-        String jsonData = response.body().string();
+-        JSONObject jObj = new JSONObject(jsonData);
+-        JSONArray jsonArray = jObj.getJSONArray("docs");
+-        TestBaseClass.authorNameApi = jsonArray.getJSONObject(0).getJSONArray("author_name").getString(0).toLowerCase();
+-    }
+-}
+diff --git a/src/main/java/org/openlib/utils/TestBaseClass.java b/src/main/java/org/openlib/utils/TestBaseClass.java
+deleted file mode 100644
+index 0e45592..0000000
+--- a/src/main/java/org/openlib/utils/TestBaseClass.java
++++ /dev/null
+@@ -1,83 +0,0 @@
+-package org.openlib.utils;
+-
+-import io.github.bonigarcia.wdm.WebDriverManager;
+-import org.openqa.selenium.WebDriver;
+-import org.openqa.selenium.chrome.ChromeDriver;
+-import org.openqa.selenium.chrome.ChromeOptions;
+-
+-import java.time.Duration;
+-
+-public class TestBaseClass {
+-
+-    public final static int TIMEOUT = 10;
+-    public static String authorNameWeb;
+-    public static String authorNameApi;
+-    private static TestBaseClass helperClass;
+-    private static WebDriver driver;
+-
+-    private TestBaseClass() {
+-
+-        WebDriverManager.chromedriver().setup();
+-        System.setProperty("webdriver.chrome.driver", "chromedriver");
+-        //setting chrome options
+-        ChromeOptions options = new ChromeOptions();
+-        options.addArguments("--remote-allow-origins=*");
+-        options.addArguments("incognito");
+-        options.addArguments("disable-application-cache");
+-        options.addArguments("disk-cache-size=0");
+-        options.addArguments("--privileged");
+-        options.addArguments("--disable-gpu");
+-        options.addArguments("--start-maximized"); // open Browser in maximized mode
+-        options.addArguments("--disable-infobars"); // disabling infobars
+-        options.addArguments("--disable-dev-shm-usage"); // overcome limited resource problems
+-        options.addArguments("--no-sandbox"); // Bypass OS security model
+-        options.addArguments("--whitelisted-ips='127.0.0.1'");
+-        options.addArguments("--disable-popup-blocking");
+-        options.addArguments("--chrome-frame");
+-        options.addArguments("--ignore-certificate-errors");
+-        options.addArguments("--disable-ipc-flooding-protection");
+-        options.addArguments("--disable-backgrounding-occluded-window");
+-        options.addArguments("--disable-breakpad");
+-        options.addArguments("--password-store=basic");
+-        options.addArguments("--hide-scrollbars");
+-        options.addArguments("--devtools");
+-        options.addArguments("--ipc=host");
+-
+-        options.addArguments("--disable-web-security");
+-        options.addArguments("--allow-insecure-localhost");
+-        options.addArguments("--ignore-urlfetcher-cert-requests");
+-        options.merge(options);
+-        driver = new ChromeDriver(options);
+-        driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(TIMEOUT));
+-        driver.manage().window().maximize();
+-
+-    }
+-
+-
+-    public static void openPage(String url) {
+-        driver.get(url);
+-    }
+-
+-
+-    public static WebDriver getDriver() {
+-        return driver;
+-    }
+-
+-    public static void setUpDriver() {
+-
+-        if (helperClass == null) {
+-
+-            helperClass = new TestBaseClass();
+-        }
+-    }
+-
+-    public static void tearDown() {
+-
+-        if (driver != null) {
+-            driver.close();
+-            driver.quit();
+-        }
+-
+-        helperClass = null;
+-    }
+-}
+diff --git a/src/test/java/org/openlib/com/BaseClass.java b/src/test/java/org/openlib/com/BaseClass.java
+deleted file mode 100644
+index f0fe9ff..0000000
+--- a/src/test/java/org/openlib/com/BaseClass.java
++++ /dev/null
+@@ -1,36 +0,0 @@
+-package org.openlib.com;
+-
+-import io.cucumber.java.After;
+-import io.cucumber.java.Before;
+-import io.cucumber.java.Scenario;
+-import org.openlib.utils.TestBaseClass;
+-import org.openqa.selenium.OutputType;
+-import org.openqa.selenium.TakesScreenshot;
+-
+-public class BaseClass {
+-    @Before
+-    public static void setUp() {
+-
+-        TestBaseClass.setUpDriver();
+-    }
+-
+-
+-    @After
+-    public static void tearDown(Scenario scenario) {
+-        //validate if scenario has pass
+-        if (scenario.getStatus().equals("Pass")) {
+-            final byte[] screenshot = ((TakesScreenshot) TestBaseClass.getDriver()).getScreenshotAs(OutputType.BYTES);
+-            scenario.attach(screenshot, "image/png", scenario.getName());
+-            scenario.log("Test Pass");
+-        }
+-
+-        //validate if scenario has failed
+-        if (scenario.isFailed()) {
+-            final byte[] screenshot = ((TakesScreenshot) TestBaseClass.getDriver()).getScreenshotAs(OutputType.BYTES);
+-            scenario.attach(screenshot, "image/png", scenario.getName());
+-            scenario.log("Test failed");
+-        }
+-
+-        TestBaseClass.tearDown();
+-    }
+-}
+diff --git a/src/test/java/org/openlib/com/CucumberRunnerTests.java b/src/test/java/org/openlib/com/CucumberRunnerTests.java
+deleted file mode 100644
+index 63f778f..0000000
+--- a/src/test/java/org/openlib/com/CucumberRunnerTests.java
++++ /dev/null
+@@ -1,10 +0,0 @@
+-package org.openlib.com;
+-
+-import io.cucumber.testng.AbstractTestNGCucumberTests;
+-import io.cucumber.testng.CucumberOptions;
+-
+-@CucumberOptions(tags = "", features = {"src/test/resources/features/"}, glue = {"org.openlib.com"})
+-
+-public class CucumberRunnerTests extends AbstractTestNGCucumberTests {
+-
+-}
+\ No newline at end of file
+diff --git a/src/test/java/org/openlib/com/Hooks.java b/src/test/java/org/openlib/com/Hooks.java
+new file mode 100644
+index 0000000..2095c2c
+--- /dev/null
++++ b/src/test/java/org/openlib/com/Hooks.java
+@@ -0,0 +1,40 @@
++package org.openlib.com;
++
++import io.cucumber.java.After;
++import io.cucumber.java.Before;
++import io.cucumber.java.Scenario;
++import org.openqa.selenium.OutputType;
++import org.openqa.selenium.TakesScreenshot;
++import org.openqa.selenium.WebDriver;
++
++/**
++ * Starts a fresh browser before each scenario, attaches a screenshot to the report at the end
++ * (for passed and failed scenarios) and always closes the browser.
++ */
++public class Hooks {
++
++    private final TestContext context;
++
++    public Hooks(TestContext context) {
++        this.context = context;
++    }
++
++    @Before
++    public void startBrowser() {
++        context.startBrowser();
++    }
++
++    @After
++    public void attachScreenshotAndQuit(Scenario scenario) {
++        try {
++            WebDriver driver = context.driver();
++            if (driver instanceof TakesScreenshot camera) {
++                byte[] screenshot = camera.getScreenshotAs(OutputType.BYTES);
++                scenario.attach(screenshot, "image/png", scenario.getName());
++            }
++            scenario.log("Scenario finished with status " + scenario.getStatus());
++        } finally {
++            context.quitBrowser();
++        }
++    }
++}
+diff --git a/src/test/java/org/openlib/com/OpenLibWebStepDefinitions.java b/src/test/java/org/openlib/com/OpenLibWebStepDefinitions.java
+index e7e0dfe..a88ab85 100644
+--- a/src/test/java/org/openlib/com/OpenLibWebStepDefinitions.java
++++ b/src/test/java/org/openlib/com/OpenLibWebStepDefinitions.java
+@@ -4,58 +4,69 @@ import io.cucumber.java.en.And;
+ import io.cucumber.java.en.Given;
+ import io.cucumber.java.en.Then;
+ import io.cucumber.java.en.When;
+-import org.openlib.actions.OpenLibPageActions;
+-import org.openlib.utils.HttpServiceHandler;
+-import org.openlib.utils.TestBaseClass;
+-import org.testng.Assert;
+ 
+-import java.io.IOException;
++import java.util.Locale;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertTrue;
+ 
+ public class OpenLibWebStepDefinitions {
+-    OpenLibPageActions objOpenLibPage = new OpenLibPageActions();
+ 
+-    HttpServiceHandler httpServiceHandler = new HttpServiceHandler();
++    private final TestContext context;
+ 
+-    @And("User sets website in {string}")
+-    public void userSetsWebsiteIn(String lang) {
+-        objOpenLibPage.setPageLanguage(lang);
++    public OpenLibWebStepDefinitions(TestContext context) {
++        this.context = context;
+     }
+ 
+-
+     @Given("User is on OpenLibrary page {string}")
+-    public void loginPageTest(String url) {
+-
+-        TestBaseClass.openPage(url);
++    public void userIsOnOpenLibraryPage(String url) {
++        context.openLibPage().open(url);
++    }
+ 
++    @And("User sets website in {string}")
++    public void userSetsWebsiteIn(String language) {
++        context.openLibPage().setPageLanguage(language);
+     }
+ 
+     @When("User searches using title option for book {string}")
+     public void userSearchesUsingTitleOptionForBook(String book) {
+-        //search for book
+-        objOpenLibPage.searchBook(book);
+-
++        context.bookTitle(book);
++        context.openLibPage().searchBook(book);
+     }
+ 
+     @Then("User should be able to see that book {string}")
+     public void userShouldBeAbleToSeeThatBook(String book) {
+-        //validate we got results with the book title
+-        Assert.assertTrue(objOpenLibPage.getSearchResult().contains(book));
++        String results = context.openLibPage().getSearchResult();
++        assertTrue(results.contains(book),
++                () -> "Expected search results to contain '" + book + "' but they were:\n" + results);
+     }
+ 
+-    @And("User chooses book published in {string}")
+-    public void userChoosesBookPublishedIn(String publishedYear) {
+-        //chose book published in year and get the author name
+-        objOpenLibPage.userChoosesBookPublishedInAndGetAuthorName(publishedYear);
++    @And("User chooses book first published in {int}")
++    public void userChoosesBookFirstPublishedIn(int year) {
++        context.firstPublishYear(year);
++        context.authorOnWebsite(context.openLibPage().getAuthorOfBookFirstPublishedIn(year));
+     }
+ 
+-    @And("Get author from API {string}")
+-    public void getAuthorFromAPI(String authorName) throws IOException {
+-        httpServiceHandler.getAuthorByNameAndFilterByPublishYear(authorName, "1973");
++    @And("User gets the author of that book from the API")
++    public void userGetsTheAuthorOfThatBookFromTheApi() throws Exception {
++        assertNotNull(context.bookTitle(), "Search for a book before calling the API");
++        assertNotNull(context.firstPublishYear(), "Choose a publication year before calling the API");
++
++        String author = context.apiClient()
++                .findFirstAuthor(context.bookTitle(), context.firstPublishYear())
++                .orElseThrow(() -> new AssertionError("Open Library API returned no author for '"
++                        + context.bookTitle() + "' first published in " + context.firstPublishYear()));
++        context.authorFromApi(author);
++    }
+ 
++    @Then("Author from API matches author on the website")
++    public void authorFromApiMatchesAuthorOnTheWebsite() {
++        assertEquals(normalise(context.authorFromApi()), normalise(context.authorOnWebsite()),
++                "Author returned by the API should match the author shown on the website");
+     }
+ 
+-    @Then("Author from API matches author on book page")
+-    public void authorFromAPIMatchesAuthorOnBookPage() {
+-        Assert.assertEquals(TestBaseClass.authorNameApi, TestBaseClass.authorNameWeb);
++    private static String normalise(String name) {
++        return name == null ? null : name.trim().toLowerCase(Locale.ROOT);
+     }
+ }
+diff --git a/src/test/java/org/openlib/com/RunCucumberTest.java b/src/test/java/org/openlib/com/RunCucumberTest.java
+new file mode 100644
+index 0000000..76dd385
+--- /dev/null
++++ b/src/test/java/org/openlib/com/RunCucumberTest.java
+@@ -0,0 +1,18 @@
++package org.openlib.com;
++
++import org.junit.platform.suite.api.ConfigurationParametersResource;
++import org.junit.platform.suite.api.IncludeEngines;
++import org.junit.platform.suite.api.SelectClasspathResource;
++import org.junit.platform.suite.api.Suite;
++
++/**
++ * Runs every feature under src/test/resources/features through the Cucumber JUnit Platform engine.
++ * Glue, plugins and report settings come from cucumber.properties, which the IDE's Cucumber
++ * runner reads too, so both ways of running use the same configuration.
++ */
++@Suite
++@IncludeEngines("cucumber")
++@SelectClasspathResource("features")
++@ConfigurationParametersResource("cucumber.properties")
++public class RunCucumberTest {
++}
+diff --git a/src/test/java/org/openlib/com/TestContext.java b/src/test/java/org/openlib/com/TestContext.java
+new file mode 100644
+index 0000000..29c5ebc
+--- /dev/null
++++ b/src/test/java/org/openlib/com/TestContext.java
+@@ -0,0 +1,80 @@
++package org.openlib.com;
++
++import org.openlib.actions.OpenLibPageActions;
++import org.openlib.api.OpenLibraryApiClient;
++import org.openlib.driver.DriverFactory;
++import org.openqa.selenium.WebDriver;
++
++/**
++ * Per-scenario state shared between hooks and step definitions.
++ * <p>
++ * cucumber-picocontainer creates one instance per scenario and injects it into every glue class
++ * that asks for it in its constructor, which replaces the previous static fields.
++ */
++public class TestContext {
++
++    private WebDriver driver;
++    private OpenLibPageActions openLibPage;
++    private final OpenLibraryApiClient apiClient = new OpenLibraryApiClient();
++
++    private String bookTitle;
++    private Integer firstPublishYear;
++    private String authorOnWebsite;
++    private String authorFromApi;
++
++    void startBrowser() {
++        driver = DriverFactory.createChromeDriver();
++        openLibPage = new OpenLibPageActions(driver);
++    }
++
++    void quitBrowser() {
++        if (driver != null) {
++            driver.quit();
++            driver = null;
++        }
++    }
++
++    WebDriver driver() {
++        return driver;
++    }
++
++    OpenLibPageActions openLibPage() {
++        return openLibPage;
++    }
++
++    OpenLibraryApiClient apiClient() {
++        return apiClient;
++    }
++
++    String bookTitle() {
++        return bookTitle;
++    }
++
++    void bookTitle(String bookTitle) {
++        this.bookTitle = bookTitle;
++    }
++
++    Integer firstPublishYear() {
++        return firstPublishYear;
++    }
++
++    void firstPublishYear(int firstPublishYear) {
++        this.firstPublishYear = firstPublishYear;
++    }
++
++    String authorOnWebsite() {
++        return authorOnWebsite;
++    }
++
++    void authorOnWebsite(String authorOnWebsite) {
++        this.authorOnWebsite = authorOnWebsite;
++    }
++
++    String authorFromApi() {
++        return authorFromApi;
++    }
++
++    void authorFromApi(String authorFromApi) {
++        this.authorFromApi = authorFromApi;
++    }
++}
+diff --git a/src/test/resources/OpenLib.feature b/src/test/resources/OpenLib.feature
+deleted file mode 100644
+index c72dd43..0000000
+--- a/src/test/resources/OpenLib.feature
++++ /dev/null
+@@ -1,12 +0,0 @@
+-Feature: AC test for OpenLibrary page
+-
+-  Background:
+-    Given User is on OpenLibrary page "https://openlibrary.org/"
+-    And User sets website in "English"
+-
+-  @MatchAPIResponse
+-  Scenario: Match API response
+-    When User searches using title option for book "Life with Picasso"
+-    And User chooses book published in "1973"
+-    And Get author from API "F+.+Gilot"
+-    Then Author from API matches author on book page
+diff --git a/src/test/resources/cucumber.properties b/src/test/resources/cucumber.properties
+index ebd3973..f987c1e 100644
+--- a/src/test/resources/cucumber.properties
++++ b/src/test/resources/cucumber.properties
+@@ -1 +1,5 @@
+-cucumber.publish.enabled=true
+\ No newline at end of file
++cucumber.glue=org.openlib.com
++cucumber.plugin=pretty, html:build/reports/cucumber/cucumber.html
++# Reports stay local by default. Run with -Dcucumber.publish.enabled=true to get a
++# shareable link on reports.cucumber.io.
++cucumber.publish.quiet=true
+diff --git a/src/test/resources/features/OpenLib.feature b/src/test/resources/features/OpenLib.feature
+new file mode 100644
+index 0000000..7ed766f
+--- /dev/null
++++ b/src/test/resources/features/OpenLib.feature
+@@ -0,0 +1,14 @@
++Feature: AC test for OpenLibrary page
++  Cross-checks what the Open Library website shows against its public search API.
++
++  Background:
++    Given User is on OpenLibrary page "https://openlibrary.org/"
++    And User sets website in "English"
++
++  @MatchAPIResponse
++  Scenario: Match API response
++    When User searches using title option for book "Life with Picasso"
++    Then User should be able to see that book "Life with Picasso"
++    When User chooses book first published in 1964
++    And User gets the author of that book from the API
++    Then Author from API matches author on the website
+diff --git a/src/test/resources/junit-platform.properties b/src/test/resources/junit-platform.properties
+new file mode 100644
+index 0000000..21f9d75
+--- /dev/null
++++ b/src/test/resources/junit-platform.properties
+@@ -0,0 +1,3 @@
++# Cucumber is run through the RunCucumberTest suite only. This stops the Cucumber engine from
++# also discovering features on its own, which would run every scenario twice.
++cucumber.junit-platform.discovery.as-root-engine=false

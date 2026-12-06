@@ -1,55 +1,80 @@
 # OpenLibTestGradle
 
-The automation BDD Framework for the testing of web applications and REST APi using Cucumber, and Selenium WebDriver
-with TestNG and okhttp3.<br/>
-the test will open https://openlibrary.org/ and set the language to english, then search for a book and get the author value
-then connect the openlib backend api and call the author api for specific author and check the results matches to what was found on the UI.<br/>
-This framework consists of:-
+[![UI and API tests](https://github.com/haithamcz/OpenLibTestGradle/actions/workflows/tests.yml/badge.svg)](https://github.com/haithamcz/OpenLibTestGradle/actions/workflows/tests.yml)
 
-- Cucumber Java- 7.6.0
-- Cucumber TestNG – 7.6.0
-- Java 11
-- TestNG – 7.6.0
-- Gradle – 7.5.1
-- Selenium – 4.3.0
-- Okhttp3 - 5.0
+A BDD test automation framework for web applications and REST APIs, using Cucumber and Selenium WebDriver
+on the JUnit Platform.
 
-## Pre Requisite:
+The test opens [openlibrary.org](https://openlibrary.org/), sets the site language to English, searches for a
+book and reads the author of the edition first published in a given year. It then calls the Open Library
+search API for the same title and year, and checks that the author returned by the API matches what the
+website shows.
 
-- Java 8 or above installed
-- Eclipse or IntelliJ IDE installed
-- Gradle Installed
-- Environment variables JAVA_HOME and GRADLE_HOME are correctly configured
-- ChromeDriver based on the chrome browser version download the project dir
-its define in the TestBaseClass  
-```
-  System.setProperty("webdriver.chrome.driver", "chromedriver");
-```
+## Tech stack
 
-## Project Structure
+| Tool                         | Version |
+|------------------------------|---------|
+| Java                         | 21      |
+| Gradle (wrapper)             | 9.9.3   |
+| Selenium WebDriver           | 4.54.0  |
+| Cucumber JVM                 | 8.1.0   |
+| JUnit Platform (Suite)       | 6.1.3   |
+| cucumber-picocontainer (DI)  | 8.1.0   |
+| Java HTTP client + org.json  | JDK 21 / 20260814 |
 
-in main/java the org.openlib package contains, page action, page locators and utils classes
+## Prerequisites
 
-- OpenLibPageActions this action class contain all the methods needed by the step definitions
-- OpenLibPageLocator this class hold page object for the web application
-- HttpServiceHandler this class handles http calls to the api
-- TestBaseClass this class initialize the web driver, initializing the web driver wait and chrome options, defining the
-  timeouts, and creating a private constructor of the class, </br>
-  it will declare the web driver, so whenever we create an object of this class, a new web browser is invoked.
-  </br>
-- org.openlib.com.BaseClass is class where I initialize the browser as well as close the browser at the end of the
-  execution and some screenshot handling.
-- org.openlib.com.CucumberRunnerTests TestRunner class to run the feature files
-- org.openlib.com.OpenLibWebStepDefinitions is the step definitions for the feature file
+- JDK 17 or newer to run Gradle. If JDK 21 isn't installed, Gradle downloads it automatically (toolchains).
+- Google Chrome. Selenium Manager downloads a matching ChromeDriver, so no driver setup is needed.
+- IntelliJ IDEA (with the Cucumber for Java plugin) or Eclipse, if you want to run from an IDE.
 
 ## Running tests
 
-- either as cucumber java tests in the feature file (OpenLib.feature) in test/resources
-- or in terminal go to project dir and type: ./gradlew cucumberCli
+From the project directory:
+
+```bash
+./gradlew test                                      # run all scenarios with a visible browser
+./gradlew test -Dheadless=true                      # run headless
+./gradlew test -Dcucumber.filter.tags=@MatchAPIResponse
+./gradlew test -Dcucumber.publish.enabled=true      # also publish the report to reports.cucumber.io
+```
+
+Tests run headless by default on CI (when the `CI` environment variable is `true`).
+
+You can also run the `RunCucumberTest` class, or the feature file `src/test/resources/features/OpenLib.feature`,
+directly from IntelliJ IDEA. Both use the settings in `src/test/resources/cucumber.properties`.
 
 ## Reports
 
-cucumber report link will be displayed in console at the end of execution with screenshot</br>
-Example :- </br>
-View your Cucumber Report at:                                            │
-│ https://reports.cucumber.io/reports/d23b0722-f594-4656-8acc-77fe0f9975c9 
+- Cucumber HTML report, with a screenshot of the final page of each scenario: `build/reports/cucumber/cucumber.html`
+- Gradle test report: `build/reports/tests/test/index.html`
+
+On GitHub Actions both reports are uploaded as the `test-reports` artifact of each run.
+
+## Project structure
+
+`src/main/java/org/openlib`
+
+- `driver/DriverFactory` creates the Chrome session (headless switch, window size).
+- `locators/OpenLibPageLocators` holds the page locators, including the search box inside the search dialog's shadow DOM.
+- `actions/OpenLibPageActions` holds the user actions used by the step definitions, using explicit waits.
+- `api/OpenLibraryApiClient` calls the Open Library search API with the JDK's built-in HTTP client.
+
+`src/test/java/org/openlib/com`
+
+- `RunCucumberTest` is the JUnit Platform suite that runs the feature files.
+- `OpenLibWebStepDefinitions` holds the step definitions for the feature file.
+- `Hooks` starts the browser before each scenario, attaches a screenshot and closes the browser afterwards.
+- `TestContext` holds per-scenario state, shared between hooks and steps through constructor injection (PicoContainer).
+
+`src/test/resources`
+
+- `features/OpenLib.feature` is the scenario.
+- `cucumber.properties` sets glue, report plugins and publishing.
+- `junit-platform.properties` lets features run only through `RunCucumberTest`.
+
+## Notes
+
+- Open Library shows a human-verification page to automated browsers on individual book pages, so the test
+  reads the author from the search result card instead of opening the book page.
+- The tests run against the live site, so a weekly scheduled run on GitHub Actions catches changes to the site.

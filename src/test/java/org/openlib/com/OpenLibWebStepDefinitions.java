@@ -4,58 +4,69 @@ import io.cucumber.java.en.And;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import org.openlib.actions.OpenLibPageActions;
-import org.openlib.utils.HttpServiceHandler;
-import org.openlib.utils.TestBaseClass;
-import org.testng.Assert;
 
-import java.io.IOException;
+import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class OpenLibWebStepDefinitions {
-    OpenLibPageActions objOpenLibPage = new OpenLibPageActions();
 
-    HttpServiceHandler httpServiceHandler = new HttpServiceHandler();
+    private final TestContext context;
 
-    @And("User sets website in {string}")
-    public void userSetsWebsiteIn(String lang) {
-        objOpenLibPage.setPageLanguage(lang);
+    public OpenLibWebStepDefinitions(TestContext context) {
+        this.context = context;
     }
 
-
     @Given("User is on OpenLibrary page {string}")
-    public void loginPageTest(String url) {
+    public void userIsOnOpenLibraryPage(String url) {
+        context.openLibPage().open(url);
+    }
 
-        TestBaseClass.openPage(url);
-
+    @And("User sets website in {string}")
+    public void userSetsWebsiteIn(String language) {
+        context.openLibPage().setPageLanguage(language);
     }
 
     @When("User searches using title option for book {string}")
     public void userSearchesUsingTitleOptionForBook(String book) {
-        //search for book
-        objOpenLibPage.searchBook(book);
-
+        context.bookTitle(book);
+        context.openLibPage().searchBook(book);
     }
 
     @Then("User should be able to see that book {string}")
     public void userShouldBeAbleToSeeThatBook(String book) {
-        //validate we got results with the book title
-        Assert.assertTrue(objOpenLibPage.getSearchResult().contains(book));
+        String results = context.openLibPage().getSearchResult();
+        assertTrue(results.contains(book),
+                () -> "Expected search results to contain '" + book + "' but they were:\n" + results);
     }
 
-    @And("User chooses book published in {string}")
-    public void userChoosesBookPublishedIn(String publishedYear) {
-        //chose book published in year and get the author name
-        objOpenLibPage.userChoosesBookPublishedInAndGetAuthorName(publishedYear);
+    @And("User chooses book first published in {int}")
+    public void userChoosesBookFirstPublishedIn(int year) {
+        context.firstPublishYear(year);
+        context.authorOnWebsite(context.openLibPage().getAuthorOfBookFirstPublishedIn(year));
     }
 
-    @And("Get author from API {string}")
-    public void getAuthorFromAPI(String authorName) throws IOException {
-        httpServiceHandler.getAuthorByNameAndFilterByPublishYear(authorName, "1973");
+    @And("User gets the author of that book from the API")
+    public void userGetsTheAuthorOfThatBookFromTheApi() throws Exception {
+        assertNotNull(context.bookTitle(), "Search for a book before calling the API");
+        assertNotNull(context.firstPublishYear(), "Choose a publication year before calling the API");
 
+        String author = context.apiClient()
+                .findFirstAuthor(context.bookTitle(), context.firstPublishYear())
+                .orElseThrow(() -> new AssertionError("Open Library API returned no author for '"
+                        + context.bookTitle() + "' first published in " + context.firstPublishYear()));
+        context.authorFromApi(author);
     }
 
-    @Then("Author from API matches author on book page")
-    public void authorFromAPIMatchesAuthorOnBookPage() {
-        Assert.assertEquals(TestBaseClass.authorNameApi, TestBaseClass.authorNameWeb);
+    @Then("Author from API matches author on the website")
+    public void authorFromApiMatchesAuthorOnTheWebsite() {
+        assertEquals(normalise(context.authorFromApi()), normalise(context.authorOnWebsite()),
+                "Author returned by the API should match the author shown on the website");
+    }
+
+    private static String normalise(String name) {
+        return name == null ? null : name.trim().toLowerCase(Locale.ROOT);
     }
 }
